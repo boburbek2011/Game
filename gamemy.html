@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2D Otishma Oʻyini</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: linear-gradient(to bottom, #1a237e, #000051);
+            font-family: Arial, sans-serif;
+            color: white;
+            overflow: hidden;
+        }
+        
+        #game-container {
+            position: relative;
+            width: 800px;
+            height: 600px;
+            border: 2px solid #4fc3f7;
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 0 20px rgba(79, 195, 247, 0.5);
+        }
+        
+        #game-canvas {
+            background-color: #000051;
+        }
+        
+        #ui-container {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            z-index: 10;
+        }
+        
+        #score {
+            font-size: 24px;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+        }
+        
+        #health {
+            width: 200px;
+            height: 20px;
+            background-color: #555;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+        
+        #health-bar {
+            height: 100%;
+            width: 100%;
+            background: linear-gradient(to right, #f44336, #4caf50);
+            transition: width 0.3s;
+        }
+        
+        #controls {
+            position: absolute;
+            bottom: 20px;
+            left: 0;
+            right: 0;
+            text-align: center;
+            z-index: 10;
+        }
+        
+        #start-btn {
+            background: linear-gradient(to bottom, #4caf50, #2e7d32);
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            font-size: 18px;
+            border-radius: 30px;
+            cursor: pointer;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        
+        #start-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 12px rgba(0, 0, 0, 0.4);
+        }
+        
+        #instructions {
+            margin-top: 10px;
+            font-size: 16px;
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+        }
+        
+        .key {
+            display: inline-block;
+            padding: 5px 10px;
+            background-color: rgba(255, 255, 255, 0.2);
+            border-radius: 5px;
+            margin: 0 5px;
+        }
+        
+        #game-over {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.8);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 20;
+            display: none;
+        }
+        
+        #game-over h2 {
+            font-size: 48px;
+            color: #f44336;
+            margin-bottom: 20px;
+            text-shadow: 3px 3px 6px rgba(0, 0, 0, 0.5);
+        }
+        
+        #final-score {
+            font-size: 32px;
+            margin-bottom: 30px;
+        }
+        
+        .star {
+            position: absolute;
+            background-color: white;
+            border-radius: 50%;
+            animation: twinkle linear infinite;
+        }
+        
+        @keyframes twinkle {
+            0%, 100% { opacity: 0.3; }
+            50% { opacity: 1; }
+        }
+        
+        @media (max-width: 850px) {
+            #game-container {
+                width: 95%;
+                height: 500px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <canvas id="game-canvas" width="800" height="600"></canvas>
+        
+        <div id="ui-container">
+            <div id="score">Xol: 0</div>
+            <div id="health">
+                <div id="health-bar"></div>
+            </div>
+        </div>
+        
+        <div id="controls">
+            <button id="start-btn">Oʻyinni Boshlash</button>
+            <div id="instructions">
+                Harakat: <span class="key">←</span> <span class="key">→</span> | Otish: <span class="key">Space</span>
+            </div>
+        </div>
+        
+        <div id="game-over">
+            <h2>Oʻyin Tugadi!</h2>
+            <div id="final-score">Sizning xolingiz: 0</div>
+            <button id="restart-btn">Qayta Boshlash</button>
+        </div>
+    </div>
+
+    <script>
+        // Oʻyin o'zgaruvchilari
+        let canvas, ctx;
+        let player;
+        let bullets = [];
+        let enemies = [];
+        let stars = [];
+        let score = 0;
+        let gameRunning = false;
+        let animationId;
+        
+        // Oʻyin obyektlari
+        class Player {
+            constructor() {
+                this.width = 50;
+                this.height = 30;
+                this.x = canvas.width / 2 - this.width / 2;
+                this.y = canvas.height - this.height - 20;
+                this.speed = 7;
+                this.color = '#4fc3f7';
+                this.health = 100;
+                this.cooldown = 0;
+            }
+            
+            draw() {
+                // Kemani chizish
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.moveTo(this.x + this.width / 2, this.y);
+                ctx.lineTo(this.x + this.width, this.y + this.height);
+                ctx.lineTo(this.x, this.y + this.height);
+                ctx.closePath();
+                ctx.fill();
+                
+                // Dvigatel effekti
+                ctx.fillStyle = '#ff9800';
+                ctx.beginPath();
+                ctx.moveTo(this.x + this.width / 2 - 5, this.y + this.height);
+                ctx.lineTo(this.x + this.width / 2 + 5, this.y + this.height);
+                ctx.lineTo(this.x + this.width / 2, this.y + this.height + 15);
+                ctx.closePath();
+                ctx.fill();
+            }
+            
+            update() {
+                if (this.cooldown > 0) {
+                    this.cooldown--;
+                }
+            }
+            
+            move(direction) {
+                if (direction === 'left' && this.x > 0) {
+                    this.x -= this.speed;
+                }
+                if (direction === 'right' && this.x + this.width < canvas.width) {
+                    this.x += this.speed;
+                }
+            }
+            
+            shoot() {
+                if (this.cooldown === 0) {
+                    bullets.push(new Bullet(this.x + this.width / 2, this.y));
+                    this.cooldown = 15;
+                }
+            }
+        }
+        
+        class Bullet {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.radius = 3;
+                this.speed = 10;
+                this.color = '#ffeb3b';
+            }
+            
+            draw() {
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            
+            update() {
+                this.y -= this.speed;
+                return this.y > 0;
+            }
+        }
+        
+        class Enemy {
+            constructor() {
+                this.width = 30 + Math.random() * 20;
+                this.height = 20 + Math.random() * 15;
+                this.x = Math.random() * (canvas.width - this.width);
+                this.y = -this.height;
+                this.speed = 2 + Math.random() * 3;
+                this.color = `hsl(${Math.random() * 60}, 100%, 50%)`;
+            }
+            
+            draw() {
+                ctx.fillStyle = this.color;
+                ctx.fillRect(this.x, this.y, this.width, this.height);
+                
+                // Dushman kemasi detallari
+                ctx.fillStyle = '#f44336';
+                ctx.fillRect(this.x + this.width / 2 - 5, this.y + this.height / 2 - 5, 10, 10);
+            }
+            
+            update() {
+                this.y += this.speed;
+                return this.y < canvas.height;
+            }
+        }
+        
+        // Yulduzlar fon uchun
+        function createStars() {
+            stars = [];
+            for (let i = 0; i < 100; i++) {
+                stars.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                    size: Math.random() * 2 + 1,
+                    speed: Math.random() * 1 + 0.5,
+                    opacity: Math.random() * 0.5 + 0.3
+                });
+            }
+        }
+        
+        // Yulduzlarni chizish
+        function drawStars() {
+            ctx.fillStyle = 'white';
+            for (let star of stars) {
+                ctx.globalAlpha = star.opacity;
+                ctx.beginPath();
+                ctx.arc(star.x, star.y, star.size, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Yulduzlarni harakatlantirish
+                star.y += star.speed;
+                if (star.y > canvas.height) {
+                    star.y = 0;
+                    star.x = Math.random() * canvas.width;
+                }
+            }
+            ctx.globalAlpha = 1;
+        }
+        
+        // Toʻqnashuvni aniqlash
+        function checkCollision(obj1, obj2) {
+            return obj1.x < obj2.x + obj2.width &&
+                   obj1.x + obj1.width > obj2.x &&
+                   obj1.y < obj2.y + obj2.height &&
+                   obj1.y + obj1.height > obj2.y;
+        }
+        
+        // Oʻyinni boshlash
+        function startGame() {
+            canvas = document.getElementById('game-canvas');
+            ctx = canvas.getContext('2d');
+            
+            player = new Player();
+            bullets = [];
+            enemies = [];
+            score = 0;
+            gameRunning = true;
+            
+            document.getElementById('score').textContent = `Xol: ${score}`;
+            document.getElementById('health-bar').style.width = '100%';
+            document.getElementById('game-over').style.display = 'none';
+            
+            createStars();
+            
+            // Animation loop
+            function gameLoop() {
+                if (!gameRunning) return;
+                
+                // Tozalash
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                
+                // Yulduzlarni chizish
+                drawStars();
+                
+                // Playerni yangilash va chizish
+                player.update();
+                player.draw();
+                
+                // Oʻqlarni yangilash va chizish
+                for (let i = bullets.length - 1; i >= 0; i--) {
+                    if (bullets[i].update()) {
+                        bullets[i].draw();
+                    } else {
+                        bullets.splice(i, 1);
+                    }
+                }
+                
+                // Dushmanlarni yangilash va chizish
+                if (Math.random() < 0.03) {
+                    enemies.push(new Enemy());
+                }
+                
+                for (let i = enemies.length - 1; i >= 0; i--) {
+                    if (enemies[i].update()) {
+                        enemies[i].draw();
+                        
+                        // Toʻqnashuvni tekshirish (oʻq va dushman)
+                        for (let j = bullets.length - 1; j >= 0; j--) {
+                            if (checkCollision(
+                                {x: bullets[j].x - bullets[j].radius, y: bullets[j].y - bullets[j].radius, width: bullets[j].radius * 2, height: bullets[j].radius * 2},
+                                enemies[i]
+                            )) {
+                                score += 10;
+                                document.getElementById('score').textContent = `Xol: ${score}`;
+                                enemies.splice(i, 1);
+                                bullets.splice(j, 1);
+                                break;
+                            }
+                        }
+                        
+                        // Toʻqnashuvni tekshirish (player va dushman)
+                        if (checkCollision(player, enemies[i])) {
+                            player.health -= 10;
+                            document.getElementById('health-bar').style.width = `${player.health}%`;
+                            enemies.splice(i, 1);
+                            
+                            if (player.health <= 0) {
+                                endGame();
+                                return;
+                            }
+                        }
+                    } else {
+                        enemies.splice(i, 1);
+                    }
+                }
+                
+                animationId = requestAnimationFrame(gameLoop);
+            }
+            
+            gameLoop();
+        }
+        
+        // Oʻyinni tugatish
+        function endGame() {
+            gameRunning = false;
+            cancelAnimationFrame(animationId);
+            
+            document.getElementById('final-score').textContent = `Sizning xolingiz: ${score}`;
+            document.getElementById('game-over').style.display = 'flex';
+        }
+        
+        // Event listenerlar
+        document.addEventListener('keydown', (e) => {
+            if (!gameRunning) return;
+            
+            if (e.key === 'ArrowLeft') {
+                player.move('left');
+            } else if (e.key === 'ArrowRight') {
+                player.move('right');
+            } else if (e.key === ' ') {
+                player.shoot();
+                e.preventDefault(); // Space bosingcha scroll qilmaslik uchun
+            }
+        });
+        
+        document.getElementById('start-btn').addEventListener('click', startGame);
+        document.getElementById('restart-btn').addEventListener('click', startGame);
+        
+        // Ekran oʻlchamini moslash
+        window.addEventListener('resize', () => {
+            const container = document.getElementById('game-container');
+            if (window.innerWidth < 850) {
+                container.style.width = '95%';
+            } else {
+                container.style.width = '800px';
+            }
+        });
+    </script>
+</body>
+</html>
